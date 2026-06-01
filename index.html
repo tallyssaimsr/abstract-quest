@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Abstract Quest - Board Game</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #f0f4f8; padding: 20px; }
+  .game-container { max-width: 900px; margin: 0 auto; }
+  .board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 20px 0; }
+  .cell { border: 3px solid #1a3a5c; padding: 15px 5px; text-align: center; cursor: pointer; border-radius: 8px; min-height: 80px; display: flex; flex-direction: column; justify-content: center; transition: 0.2s; }
+  .cell:hover { transform: scale(1.05); box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+  .cell-special { background: #1a3a5c; color: white; }
+  .cell-search { background: #bdd7ee; color: #1a3a5c; }
+  .cell-read { background: #fff2cc; color: #c55a11; }
+  .cell-analyze { background: #c6efec; color: #1f7a6e; }
+  .cell-vocab { background: #ead1ff; color: #7030a0; }
+  .cell-wild { background: #fff2cc; color: #c55a11; }
+  .cell-structure { background: #bdd7ee; color: #1a3a5c; }
+  .cell-create { background: #ffe7e7; color: #c00000; }
+  .cell-review { background: #bdd7ee; color: #1a3a5c; }
+  .cell-number { font-weight: bold; font-size: 0.8em; opacity: 0.7; }
+  .cell-label { font-weight: bold; font-size: 1em; }
+  .cell-icon { font-size: 1.8em; }
+  .task-panel { background: white; border: 3px solid #2e75b6; border-radius: 12px; padding: 20px; margin: 20px 0; }
+  .task-header { display: flex; justify-content: space-between; align-items: center; }
+  .points { font-size: 1.2em; color: #1f7a6e; }
+  .score-table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+  .score-table th { background: #1a3a5c; color: white; padding: 10px; }
+  .score-table td { border: 1px solid #ccc; padding: 8px; }
+  .player-input { display: flex; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+  button { background: #2e75b6; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-size: 1em; }
+  button:hover { background: #1a3a5c; }
+  .completed { opacity: 0.6; }
+  .completed::after { content: " ✓"; color: green; font-weight: bold; }
+</style>
+</head>
+<body>
+<div class="game-container">
+  <h1>🎲 Abstract Quest</h1>
+  <p><i>A Board Game for Reading & Analyzing IEEE Scientific Abstracts</i></p>
+
+  <div class="player-input">
+    <input type="text" id="teamName" placeholder="Team Name" value="Team Alpha">
+    <input type="text" id="members" placeholder="Members" value="Alice, Bob">
+    <button onclick="resetGame()">Reset Game</button>
+  </div>
+
+  <div id="board" class="board"></div>
+
+  <div id="taskPanel" class="task-panel">
+    <div class="task-header">
+      <h3 id="taskTitle">Click a square to start</h3>
+      <span class="points" id="taskPoints">⭐ 0 pts</span>
+    </div>
+    <div id="taskBody">Select a square on the board above.</div>
+    <div id="taskAnswer" style="margin-top:15px">
+      <textarea id="answerBox" rows="4" style="width:100%; padding:8px; border:1px solid #ccc; border-radius:4px" placeholder="Write your answer here..."></textarea>
+      <button onclick="submitAnswer()">Submit Answer</button>
+    </div>
+  </div>
+
+  <h2>🏆 Scoring</h2>
+  <table class="score-table" id="scoreTable">
+    <thead><tr><th>Square</th><th>Type</th><th>Points</th><th>Status</th></tr></thead>
+    <tbody id="scoreBody"></tbody>
+  </table>
+</div>
+
+<script>
+// Data from your original code
+const squares = [
+  { num: "S", label: "START", icon: "🚀", fill: "special", textColor: "white", task: "Write your team name & the IEEE Xplore URL (ieee.org/Xplore)", pts: 0 },
+  { num: "1", label: "KEYWORD HUNT", icon: "🔍", fill: "search", textColor: "#1a3a5c", task: "Search IEEE Xplore for a keyword from your area (e.g., machine learning, IoT, 5G). Write the keyword and the number of results found.", pts: 10 },
+  { num: "2", label: "TITLE CHECK", icon: "📄", fill: "read", textColor: "#c55a11", task: "Choose one article. Copy its TITLE and publication YEAR below.", pts: 10 },
+  { num: "3", label: "PURPOSE FINDER", icon: "🎯", fill: "analyze", textColor: "#1f7a6e", task: "Read the abstract. In ONE sentence, write the PURPOSE of the research (what problem does it solve?).", pts: 15 },
+  { num: "4", label: "VOCAB STAR ⭐", icon: "📚", fill: "vocab", textColor: "#7030a0", task: "Find 3 academic/technical words you don't know. Write them + a guess of their meaning.", pts: 10 },
+  { num: "5", label: "METHOD DETECTIVE", icon: "🔬", fill: "analyze", textColor: "#1f7a6e", task: "Find the METHODOLOGY section of the abstract. What approach/technique did the authors use? Write 1–2 sentences.", pts: 15 },
+  { num: "6", label: "WILD CARD!", icon: "🃏", fill: "wild", textColor: "#c55a11", task: "CHALLENGE: Find an abstract published in the LAST 2 YEARS. Write the title and explain why it is recent and relevant.", pts: 10 },
+  { num: "7", label: "RESULT RADAR", icon: "📊", fill: "analyze", textColor: "#1f7a6e", task: "Identify the RESULTS or FINDINGS in the abstract. What did the researchers discover or achieve? Write 2–3 key points.", pts: 15 },
+  { num: "8", label: "STRUCTURE MAP", icon: "🗺️", fill: "structure", textColor: "#1a3a5c", task: "Draw or label the IMRAD structure in the abstract: Introduction / Method / Results / Discussion. Mark which sentences belong to each part.", pts: 10 },
+  { num: "9", label: "COMPARE & CONTRAST", icon: "⚖️", fill: "analyze", textColor: "#1f7a6e", task: "Find a SECOND abstract on the same topic. Write ONE similarity and ONE difference between the two papers.", pts: 15 },
+  { num: "10", label: "CITATION SPOTTER", icon: "🔗", fill: "vocab", textColor: "#7030a0", task: "Find and write ONE hedging expression (e.g., 'may suggest', 'appears to', 'it is proposed that').", pts: 10 },
+  { num: "11", label: "AUDIENCE ALERT", icon: "👥", fill: "analyze", textColor: "#1f7a6e", task: "Who is the TARGET AUDIENCE for this paper? How do you know? Write 2–3 sentences justifying your answer.", pts: 15 },
+  { num: "12", label: "WILD CARD!", icon: "🃏", fill: "wild", textColor: "#c55a11", task: "BONUS: Find an abstract where the authors used AI or a computational model. Summarize the model's role in 2 sentences.", pts: 10 },
+  { num: "13", label: "ABSTRACT WRITER", icon: "✍️", fill: "create", textColor: "#c00000", task: "CREATIVE TASK: Write a MINI abstract (4–6 sentences) about a research topic you find interesting. Include: purpose, method, result, conclusion.", pts: 20 },
+  { num: "14", label: "PEER REVIEW", icon: "🤝", fill: "review", textColor: "#1a3a5c", task: "Exchange your mini abstract (Square 13) with another team. Give 2 positive comments and 1 suggestion for improvement.", pts: 10 },
+  { num: "F", label: "FINISH", icon: "🏆", fill: "special", textColor: "white", task: "Congratulations! Tally your team's points and present your BEST finding to the class.", pts: 0 }
+];
+
+const boardLayout = [
+  [0, 1, 2, 3],
+  [7, 6, 5, 4],
+  [8, 9, 10, 11],
+  [15, 14, 13, 12]
+];
+
+let completed = {};
+let answers = {};
+let totalPoints = 0;
+
+function renderBoard() {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  boardLayout.forEach((row, r) => {
+    row.forEach(idx => {
+      const sq = squares[idx];
+      const cell = document.createElement('div');
+      cell.className = `cell cell-${sq.fill}`;
+      if (completed[idx]) cell.classList.add('completed');
+      cell.innerHTML = `
+        <div class="cell-number">${sq.num}</div>
+        <div class="cell-icon">${sq.icon}</div>
+        <div class="cell-label">${sq.label}</div>
+      `;
+      cell.onclick = () => openTask(idx);
+      board.appendChild(cell);
+    });
+  });
+}
+
+function openTask(idx) {
+  const sq = squares[idx];
+  document.getElementById('taskTitle').textContent = `${sq.icon} Square ${sq.num} — ${sq.label}`;
+  document.getElementById('taskPoints').textContent = `⭐ ${sq.pts} pts`;
+  document.getElementById('taskBody').innerHTML = `<p><strong>📌 Task:</strong> ${sq.task}</p>`;
+  document.getElementById('answerBox').value = answers[idx] || '';
+  document.getElementById('answerBox').disabled = completed[idx] ? true : false;
+  document.getElementById('answerBox').dataset.idx = idx;
+}
+
+function submitAnswer() {
+  const idx = parseInt(document.getElementById('answerBox').dataset.idx);
+  const answer = document.getElementById('answerBox').value.trim();
+  if (!answer) { alert('Please write an answer first!'); return; }
+  answers[idx] = answer;
+  completed[idx] = true;
+  totalPoints += squares[idx].pts;
+  renderBoard();
+  updateScoreTable();
+  openTask(idx);
+  document.getElementById('answerBox').disabled = true;
+}
+
+function updateScoreTable() {
+  const tbody = document.getElementById('scoreBody');
+  tbody.innerHTML = '';
+  squares.forEach((sq, idx) => {
+    if (sq.pts === 0) return;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${sq.num}</td>
+      <td>${sq.icon} ${sq.label}</td>
+      <td>${sq.pts}</td>
+      <td>${completed[idx] ? '✅ Done' : '⬜ Pending'}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+  // Total row
+  const totalRow = document.createElement('tr');
+  totalRow.style.fontWeight = 'bold';
+  totalRow.style.background = '#bdd7ee';
+  totalRow.innerHTML = `<td colspan="2">TOTAL</td><td>${totalPoints}</td><td>${Object.keys(completed).filter(k=>squares[parseInt(k)].pts>0).length}/${squares.filter(s=>s.pts>0).length} completed</td>`;
+  tbody.appendChild(totalRow);
+}
+
+function resetGame() {
+  completed = {};
+  answers = {};
+  totalPoints = 0;
+  renderBoard();
+  updateScoreTable();
+  document.getElementById('taskTitle').textContent = 'Click a square to start';
+  document.getElementById('taskBody').innerHTML = 'Select a square on the board above.';
+  document.getElementById('answerBox').value = '';
+  document.getElementById('answerBox').disabled = false;
+}
+
+// Initial render
+renderBoard();
+updateScoreTable();
+</script>
+</body>
+</html>
